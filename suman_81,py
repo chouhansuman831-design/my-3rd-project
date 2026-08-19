@@ -1,0 +1,330 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ============================================================
+# EXPERIMENT 4: UNIFORM QUANTIZATION AND PCM
+# ============================================================
+
+fs = 10000
+f = 100
+duration = 0.02
+
+t = np.arange(0, duration, 1 / fs)
+
+# Sinusoidal signal
+x = np.sin(2 * np.pi * f * t)
+
+# Normalize to [-1, 1]
+x = x / np.max(np.abs(x))
+
+
+# ============================================================
+# UNIFORM PCM QUANTIZER
+# ============================================================
+
+def uniform_pcm_quantizer(x, n):
+
+    L = 2 ** n
+    delta = 2 / L
+
+    # Quantizer index
+    indices = np.floor((x + 1) / delta).astype(int)
+
+    # Keep index between 0 and L-1
+    indices = np.clip(indices, 0, L - 1)
+
+    # Quantized signal
+    xq = -1 + (indices + 0.5) * delta
+
+    # PCM binary words
+    pcm_words = [format(int(i), f"0{n}b") for i in indices]
+
+    # Quantization error
+    error = x - xq
+
+    # MSE
+    mse = np.mean(error ** 2)
+
+    # SQNR
+    signal_power = np.mean(x ** 2)
+    sqnr = 10 * np.log10(signal_power / mse)
+
+    return xq, indices, pcm_words, error, mse, sqnr
+
+
+# ============================================================
+# TEST FOR ALL BITS
+# ============================================================
+
+bits_list = [2, 3, 4, 6, 8]
+
+results = []
+
+print("=" * 75)
+print("UNIFORM QUANTIZATION AND PCM")
+print("=" * 75)
+
+for n in bits_list:
+
+    L = 2 ** n
+
+    xq, indices, pcm_words, error, mse, sqnr = \
+        uniform_pcm_quantizer(x, n)
+
+    theoretical_sqnr = 6.02 * n + 1.76
+
+    # Mandatory validation
+    assert np.all(
+        (indices >= 0) & (indices <= L - 1)
+    )
+
+    assert all(
+        len(word) == n for word in pcm_words
+    )
+
+    results.append(
+        [n, L, mse, sqnr, theoretical_sqnr]
+    )
+
+    # --------------------------------------------------------
+    # CONSOLE OUTPUT
+    # --------------------------------------------------------
+
+    print("\n------------------------------------------")
+    print("Number of Bits =", n)
+    print("Number of Levels =", L)
+
+    print("Index Range =",
+          indices.min(), "to", indices.max())
+
+    print("First 10 Indices =",
+          indices[:10])
+
+    print("First 10 PCM Words =",
+          pcm_words[:10])
+
+    print("MSE =", round(mse, 8))
+
+    print("Measured SQNR =",
+          round(sqnr, 3), "dB")
+
+    print("Theoretical SQNR =",
+          round(theoretical_sqnr, 3), "dB")
+
+    print("Index Validation = PASS")
+    print("PCM Word Length Validation = PASS")
+
+
+# ============================================================
+# RESULT TABLE
+# ============================================================
+
+print("\n")
+print("=" * 75)
+print("FINAL RESULT")
+print("=" * 75)
+
+print(
+    f"{'Bits':>8}"
+    f"{'Levels':>10}"
+    f"{'MSE':>18}"
+    f"{'Measured SQNR':>20}"
+    f"{'Theory SQNR':>18}"
+)
+
+for r in results:
+
+    n, L, mse, sqnr, theory = r
+
+    print(
+        f"{n:>8}"
+        f"{L:>10}"
+        f"{mse:>18.8f}"
+        f"{sqnr:>20.3f}"
+        f"{theory:>18.3f}"
+    )
+
+
+# ============================================================
+# 1. ORIGINAL AND QUANTIZED WAVEFORM FOR ALL BITS
+# ============================================================
+
+for n in bits_list:
+
+    xq, indices, pcm_words, error, mse, sqnr = \
+        uniform_pcm_quantizer(x, n)
+
+    plt.figure(figsize=(10, 4))
+
+    plt.plot(
+        t[:120],
+        x[:120],
+        label="Original Signal"
+    )
+
+    plt.step(
+        t[:120],
+        xq[:120],
+        where="mid",
+        label="Quantized Signal"
+    )
+
+    plt.xlabel("Time (s)")
+    plt.ylabel("Amplitude")
+
+    plt.title(
+        "Original and Quantized Waveform - "
+        + str(n) + "-bit"
+    )
+
+    plt.grid(True)
+    plt.legend()
+    plt.tight_layout()
+
+    plt.show()
+
+
+# ============================================================
+# 2. STAIRCASE CHARACTERISTIC FOR ALL BITS
+# ============================================================
+
+input_values = np.linspace(-1, 1, 1000)
+
+for n in bits_list:
+
+    quantized_values, _, _, _, _, _ = \
+        uniform_pcm_quantizer(
+            input_values,
+            n
+        )
+
+    plt.figure(figsize=(7, 5))
+
+    plt.plot(
+        input_values,
+        quantized_values
+    )
+
+    plt.xlabel("Input Amplitude")
+    plt.ylabel("Quantized Amplitude")
+
+    plt.title(
+        "Staircase Characteristic - "
+        + str(n) + "-bit"
+    )
+
+    plt.grid(True)
+    plt.tight_layout()
+
+    plt.show()
+
+
+# ============================================================
+# 3. QUANTIZATION ERROR WAVEFORM FOR ALL BITS
+# ============================================================
+
+for n in bits_list:
+
+    xq, indices, pcm_words, error, mse, sqnr = \
+        uniform_pcm_quantizer(x, n)
+
+    plt.figure(figsize=(10, 4))
+
+    plt.plot(
+        t[:120],
+        error[:120]
+    )
+
+    plt.xlabel("Time (s)")
+    plt.ylabel("Quantization Error")
+
+    plt.title(
+        "Quantization Error - "
+        + str(n) + "-bit"
+    )
+
+    plt.grid(True)
+    plt.tight_layout()
+
+    plt.show()
+
+
+# ============================================================
+# 4. ERROR HISTOGRAM FOR ALL BITS
+# ============================================================
+
+for n in bits_list:
+
+    xq, indices, pcm_words, error, mse, sqnr = \
+        uniform_pcm_quantizer(x, n)
+
+    plt.figure(figsize=(7, 5))
+
+    plt.hist(
+        error,
+        bins=25,
+        edgecolor="black"
+    )
+
+    plt.xlabel("Quantization Error")
+    plt.ylabel("Frequency")
+
+    plt.title(
+        "Quantization Error Histogram - "
+        + str(n) + "-bit"
+    )
+
+    plt.grid(True)
+    plt.tight_layout()
+
+    plt.show()
+
+
+# ============================================================
+# 5. SQNR VS NUMBER OF BITS
+# ============================================================
+
+bits = [r[0] for r in results]
+
+measured_sqnr = [
+    r[3] for r in results
+]
+
+theoretical_sqnr = [
+    r[4] for r in results
+]
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    bits,
+    measured_sqnr,
+    "o-",
+    label="Measured SQNR"
+)
+
+plt.plot(
+    bits,
+    theoretical_sqnr,
+    "s--",
+    label="6.02n + 1.76 dB"
+)
+
+plt.xlabel("Number of Bits")
+plt.ylabel("SQNR (dB)")
+
+plt.title("SQNR versus Number of Bits")
+
+plt.xticks(bits)
+
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+
+plt.show()
+
+
+print("\n======================================")
+print("EXPERIMENT COMPLETED SUCCESSFULLY")
+print("ALL VALIDATIONS: PASS")
+print("======================================")
